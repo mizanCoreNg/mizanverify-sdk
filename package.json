@@ -27,7 +27,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "demo": "python3 -m http.server 5610 --directory demo"
+    "demo": "python3 -m http.server 5610 --directory demo",
+    "prepare": "tsup"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.14"
@@ -49,5 +50,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mizanCoreNg/mizanverify-sdk.git"
   }
 }
