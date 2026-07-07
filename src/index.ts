@@ -62,6 +62,12 @@ export { Overlay, type OverlayViewModel } from './ui/overlay.js';
 export {
   QUALITY_MESSAGES,
   CHALLENGE_PROMPTS,
+  QUALITY_CHIP,
+  CHALLENGE_CHIP,
   qualityMessage,
   challengePrompt,
+  qualityChip,
+  challengeChip,
+  type ChipCopy,
+  type ChipIcon,
 } from './ui/messages.js';

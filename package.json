@@ -26,7 +26,8 @@
     "build": "tsup",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo": "python3 -m http.server 5610 --directory demo"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.14"

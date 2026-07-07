@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MizanVerify · Liveness Capture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#f4f1ea;--muted:rgba(244,241,234,.60);--line:rgba(244,241,234,.14);
+  --accent:#34d399;--accent-deep:#10b981;--accent-glow:rgba(52,211,153,.42);
+  --hold:#f5c451;--hold-glow:rgba(245,196,81,.34);
+  --err:#f28b82;--err-glow:rgba(242,139,130,.34);
+  --scrim:rgba(5,9,7,.66);--glass:rgba(255,255,255,.07);
+  --ui:"Hanken Grotesk",system-ui,sans-serif;--display:"Fraunces",Georgia,serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--ui);color:var(--ink);min-height:100%;
+  background:radial-gradient(120% 80% at 50% -10%,#17241d 0%,transparent 60%),radial-gradient(90% 70% at 85% 110%,#10201a 0%,transparent 55%),#050706;
+  display:grid;place-items:center;padding:48px 20px;overflow-x:hidden;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.028'/%3E%3C/svg%3E");}
+.stage{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:30px}
+.brand{display:flex;align-items:center;gap:11px;opacity:.94}
+.brand .mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(150deg,var(--accent),var(--accent-deep));box-shadow:0 6px 20px -6px var(--accent-glow),inset 0 1px 0 rgba(255,255,255,.4)}
+.brand .mark svg{width:17px;height:17px}
+.brand b{font-family:var(--display);font-weight:500;font-size:20px;letter-spacing:.2px}
+.brand b span{color:var(--accent)}
+.phone{position:relative;width:344px;height:730px;border-radius:52px;padding:11px;
+  background:linear-gradient(150deg,#20211f,#0c0d0c);
+  box-shadow:0 1px 0 rgba(255,255,255,.10) inset,0 50px 90px -30px rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.6)}
+.screen{position:relative;width:100%;height:100%;border-radius:42px;overflow:hidden;background:#050706}
+.feed{position:absolute;inset:0;transform:scaleX(-1);
+  background:radial-gradient(58% 46% at 50% 40%,#6f5a48 0%,#4a3b30 34%,#2a221c 62%,#14100d 100%)}
+.feed::after{content:"";position:absolute;left:50%;top:39%;transform:translate(-50%,-50%);
+  width:186px;height:236px;border-radius:50% 50% 48% 48%/58% 58% 42% 42%;filter:blur(2px);
+  background:radial-gradient(60% 60% at 50% 42%,#8a7057 0%,#6b5340 55%,transparent 78%)}
+.vignette{position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 30%,transparent 40%,rgba(0,0,0,.5) 100%)}
+.glow{position:absolute;left:50%;top:41%;width:340px;height:430px;transform:translate(-50%,-50%);
+  border-radius:50%;filter:blur(46px);opacity:.5;z-index:1;transition:background .5s,opacity .5s;
+  background:radial-gradient(closest-side,var(--accent-glow),transparent 72%);animation:breathe 4.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:translate(-50%,-50%) scale(.96);opacity:.42}50%{transform:translate(-50%,-50%) scale(1.06);opacity:.6}}
+.frame{position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);z-index:3}
+.frame svg{display:block;overflow:visible}
+.oval-track{fill:none;stroke:rgba(255,255,255,.22);stroke-width:2.5}
+.oval-prog{fill:none;stroke:url(#grad);stroke-width:4.5;stroke-linecap:round;
+  transition:stroke-dashoffset .9s cubic-bezier(.33,0,.15,1);filter:drop-shadow(0 0 8px var(--accent-glow))}
+.screen[data-state="hold"] .oval-track,.screen[data-state="active"] .oval-track{animation:trackpulse 2.2s ease-in-out infinite}
+@keyframes trackpulse{0%,100%{stroke:rgba(255,255,255,.22)}50%{stroke:rgba(255,255,255,.40)}}
+.scrim{position:absolute;inset:0;z-index:2;pointer-events:none;background:var(--scrim);transition:background .4s;
+  -webkit-mask:radial-gradient(148px 190px at 50% 41%,transparent 0 99%,#000 100%);mask:radial-gradient(148px 190px at 50% 41%,transparent 0 99%,#000 100%)}
+.topbar{position:absolute;top:0;left:0;right:0;z-index:5;padding:20px 22px 10px;display:flex;align-items:center;justify-content:space-between}
+.secure{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;letter-spacing:.2px;color:var(--muted)}
+.secure svg{width:13px;height:13px;color:var(--accent)}
+.steps{display:flex;gap:6px}
+.steps i{width:20px;height:3px;border-radius:2px;background:rgba(255,255,255,.20);transition:background .4s,width .4s}
+.steps i.on{background:var(--accent);width:26px}
+.chip{position:absolute;left:20px;right:20px;bottom:28px;z-index:6;display:flex;align-items:center;gap:13px;
+  padding:15px 17px;border-radius:22px;background:linear-gradient(180deg,rgba(28,36,31,.72),rgba(14,19,16,.82));
+  border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:0 22px 50px -20px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.12) inset}
+.chip .ic{flex:0 0 auto;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;position:relative;
+  background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.22);color:var(--accent)}
+.chip .ic svg{width:22px;height:22px;position:absolute;opacity:0;transition:opacity .3s}
+.chip .ic svg.on{opacity:1}
+.chip .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.chip .tx .k{font-size:15.5px;font-weight:600;letter-spacing:.1px}
+.chip .tx .s{font-size:12.5px;color:var(--muted);font-weight:500}
+.swap{animation:swap .42s ease}
+@keyframes swap{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
+.eye-lid{transform-origin:center;animation:blink 2.6s ease-in-out infinite}
+@keyframes blink{0%,42%,58%,100%{transform:scaleY(1)}50%{transform:scaleY(.08)}}
+.turn-a{transform-origin:center;animation:turn 2.8s ease-in-out infinite}
+@keyframes turn{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(16deg)}}
+.done{position:absolute;inset:0;z-index:7;display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;
+  background:radial-gradient(60% 50% at 50% 42%,rgba(16,185,129,.22),rgba(5,9,7,.86) 78%)}
+.done .wrap{display:flex;flex-direction:column;align-items:center;gap:16px;transform:translateY(8px);transition:transform .6s cubic-bezier(.2,.9,.2,1)}
+.check{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;position:relative;background:radial-gradient(closest-side,rgba(52,211,153,.22),transparent)}
+.check::before{content:"";position:absolute;inset:0;border-radius:50%;animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.4)}100%{box-shadow:0 0 0 40px transparent}}
+.check svg{width:96px;height:96px}
+.check .ring{fill:none;stroke:var(--accent);stroke-width:4;stroke-dasharray:283;stroke-dashoffset:283}
+.check .tick{fill:none;stroke:var(--accent);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;stroke-dashoffset:48}
+.done .ttl{font-family:var(--display);font-weight:500;font-size:27px}
+.done .sub{font-size:14px;color:var(--muted);font-weight:500}
+.done.show{opacity:1;visibility:visible}
+.done.show .wrap{transform:none}
+.done.show .ring{animation:draw .7s .1s ease forwards}
+.done.show .tick{animation:draw .5s .7s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.screen[data-state="hold"]{--accent:var(--hold);--accent-glow:var(--hold-glow)}
+.screen[data-state="error"]{--accent:var(--err);--accent-glow:var(--err-glow)}
+.screen[data-state="error"] .chip .ic{background:rgba(242,139,130,.14);border-color:rgba(242,139,130,.28);color:var(--err)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:430px}
+.controls button{font-family:var(--ui);font-size:13px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.06);
+  border:1px solid var(--line);padding:9px 14px;border-radius:12px;cursor:pointer;transition:background .2s,border-color .2s,transform .1s}
+.controls button:hover{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.4)}
+.controls button:active{transform:translateY(1px)}
+.controls button.play{background:linear-gradient(150deg,var(--accent),var(--accent-deep));color:#04140d;border-color:transparent}
+.hint{font-size:12.5px;color:var(--muted);text-align:center;max-width:420px}
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="brand">
+      <span class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2l7 3v6c0 4.5-3 8-7 11-4-3-7-6.5-7-11V5l7-3z" fill="#04140d" opacity=".25"/><path d="M8.5 12.2l2.4 2.4 4.6-5" stroke="#04140d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <b>Mizan<span>Verify</span></b>
+    </div>
+
+    <div class="phone">
+      <div class="screen" id="screen" data-state="guiding">
+        <div class="feed"></div>
+        <div class="vignette"></div>
+        <div class="glow"></div>
+        <div class="frame">
+          <svg width="300" height="384" viewBox="0 0 300 384">
+            <defs><linearGradient id="grad" x1="0.5" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#a7f3d0"/><stop offset=".5" stop-color="#34d399"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs>
+            <!-- one oval path, starting at top-center, traced clockwise. Track + progress share it exactly, so they align perfectly. -->
+            <path class="oval-track" d="M150 16 A132 176 0 0 1 150 368 A132 176 0 0 1 150 16"/>
+            <path class="oval-prog" id="prog" d="M150 16 A132 176 0 0 1 150 368 A132 176 0 0 1 150 16"/>
+          </svg>
+        </div>
+        <div class="scrim"></div>
+        <div class="topbar">
+          <span class="secure"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2l7 3v6c0 4.5-3 8-7 11-4-3-7-6.5-7-11V5l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Secure verification</span>
+          <span class="steps"><i class="on"></i><i></i></span>
+        </div>
+        <div class="chip" id="chip">
+          <span class="ic">
+            <svg data-ic="face" class="on" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 14.5s1.4 1.5 3.5 1.5 3.5-1.5 3.5-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="10" r="1" fill="currentColor"/><circle cx="14.5" cy="10" r="1" fill="currentColor"/></svg>
+            <svg data-ic="hold" viewBox="0 0 24 24" fill="none"><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/></svg>
+            <svg data-ic="eye" viewBox="0 0 24 24" fill="none"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" stroke="currentColor" stroke-width="1.8"/><circle class="eye-lid" cx="12" cy="12" r="3.2" fill="currentColor"/></svg>
+            <svg data-ic="turn" viewBox="0 0 24 24" fill="none"><g class="turn-a"><circle cx="12" cy="9" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M6 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g><path d="M20 6l2 2-2 2M4 6L2 8l2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="tx"><span class="k" id="chipK">Center your face</span><span class="s" id="chipS">Fit your face inside the frame</span></span>
+        </div>
+        <div class="done" id="done">
+          <div class="wrap">
+            <div class="check"><svg viewBox="0 0 96 96"><circle class="ring" cx="48" cy="48" r="45"/><path class="tick" d="M30 49l12 12 24-27"/></svg></div>
+            <div class="ttl">You’re verified</div>
+            <div class="sub">Identity confirmed securely</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="play" id="playBtn">▶ Play full flow</button>
+      <button data-s="guiding">Guiding</button>
+      <button data-s="hold">Hold still</button>
+      <button data-s="blink">Blink</button>
+      <button data-s="turn">Turn head</button>
+      <button data-s="success">Success</button>
+      <button data-s="error">Error</button>
+    </div>
+    <div class="hint">Design preview of the MizanVerify capture UI (ported into the SDK overlay). Camera feed is simulated.</div>
+  </div>
+
+<script>
+const prog=document.getElementById('prog');
+const LEN=prog.getTotalLength();
+prog.style.strokeDasharray=LEN;prog.style.strokeDashoffset=LEN;
+const screen=document.getElementById('screen'),chip=document.getElementById('chip'),
+  chipK=document.getElementById('chipK'),chipS=document.getElementById('chipS'),
+  done=document.getElementById('done'),steps=document.querySelectorAll('.steps i'),
+  icons=document.querySelectorAll('.chip .ic svg');
+function setProgress(f){prog.style.strokeDashoffset=LEN*(1-f)}
+function icon(name){icons.forEach(s=>s.classList.toggle('on',s.dataset.ic===name))}
+function chipSwap(name,k,s){chip.classList.remove('swap');void chip.offsetWidth;chip.classList.add('swap');icon(name);chipK.textContent=k;chipS.textContent=s}
+function stepOn(n){steps.forEach((el,i)=>el.classList.toggle('on',i<n))}
+const S={
+  guiding:()=>{screen.dataset.state='guiding';done.classList.remove('show');setProgress(0);stepOn(1);chipSwap('face','Center your face','Fit your face inside the frame')},
+  hold:()=>{screen.dataset.state='hold';done.classList.remove('show');setProgress(.08);stepOn(1);chipSwap('hold','Hold still','Keep steady in good light')},
+  blink:()=>{screen.dataset.state='active';done.classList.remove('show');setProgress(.5);stepOn(1);chipSwap('eye','Blink slowly','A gentle, natural blink')},
+  turn:()=>{screen.dataset.state='active';done.classList.remove('show');setProgress(.86);stepOn(2);chipSwap('turn','Turn your head','Slowly, side to side')},
+  success:()=>{screen.dataset.state='active';setProgress(1);stepOn(2);chipSwap('face','Captured','Verifying your identity…');setTimeout(()=>done.classList.add('show'),260)},
+  error:()=>{screen.dataset.state='error';done.classList.remove('show');setProgress(.4);chipSwap('hold','Let’s try again','Move somewhere brighter and hold still')},
+};
+function set(s){(S[s]||S.guiding)()}
+let timers=[];
+function run(){timers.forEach(clearTimeout);timers=[];[['guiding',0],['hold',1500],['blink',3200],['turn',5200],['success',7000],['guiding',10500]].forEach(([s,ms])=>timers.push(setTimeout(()=>set(s),ms)))}
+document.getElementById('playBtn').addEventListener('click',run);
+document.querySelectorAll('.controls button[data-s]').forEach(b=>b.addEventListener('click',()=>set(b.dataset.s)));
+set('guiding');setTimeout(run,600);
+</script>
+</body>
+</html>
