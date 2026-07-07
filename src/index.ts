@@ -1,0 +1,67 @@
+/**
+ * @mizancore/mizanverify-capture — public API.
+ *
+ * Browser active-liveness capture client for the MizanVerify service. Captures
+ * guided challenge frames (blink, head-turn) and streams them to the server,
+ * which owns the liveness/match decision (ISO 30107-3 PAD). The SDK NEVER
+ * reports a pass — client-side completion only means the guided capture ran and
+ * the frames uploaded.
+ */
+
+// Primary entry point.
+export {
+  createLivenessCapture,
+  type LivenessCaptureConfig,
+  type LivenessCaptureController,
+} from './controller.js';
+
+// Pure core (framework-agnostic, unit tested) — exported for advanced/custom use.
+export { eyeAspectRatio, type Point2D } from './core/eyeAspectRatio.js';
+export { detectedBlink, DEFAULT_BLINK_THRESHOLD } from './core/blink.js';
+export { detectedTurn, DEFAULT_TURN_DEGREES } from './core/turn.js';
+export {
+  ChallengeMachine,
+  parseChallenge,
+  DEFAULT_CHALLENGE_CONFIG,
+  type ChallengeStep,
+  type ChallengeState,
+  type ChallengeConfig,
+  type FrameSignal,
+  type ChallengeFailureReason,
+} from './core/challenge.js';
+export {
+  assessFrameQuality,
+  DEFAULT_QUALITY_CONFIG,
+  type QualityHint,
+  type QualityResult,
+  type QualityConfig,
+  type FaceBox,
+  type FrameQualityInput,
+} from './core/quality.js';
+
+// Service client.
+export {
+  uploadFrames,
+  UploadFramesError,
+  type UploadFramesInput,
+  type UploadFramesOptions,
+  type UploadFramesResponse,
+} from './client/apiClient.js';
+
+// Browser adapters (integration layers — require a DOM/camera).
+export { Camera, type CameraOptions } from './capture/camera.js';
+export {
+  FaceMeshExtractor,
+  type FaceSignals,
+  type FaceMeshOptions,
+} from './capture/mediapipe.js';
+export { FrameEncoder, type EncodeOptions } from './capture/frameEncoder.js';
+
+// UI.
+export { Overlay, type OverlayViewModel } from './ui/overlay.js';
+export {
+  QUALITY_MESSAGES,
+  CHALLENGE_PROMPTS,
+  qualityMessage,
+  challengePrompt,
+} from './ui/messages.js';
