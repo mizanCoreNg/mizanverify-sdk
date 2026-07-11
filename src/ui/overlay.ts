@@ -324,8 +324,16 @@ export class Overlay {
     turn.appendChild(turnG);
     turn.appendChild(svgEl('path', { d: 'M20 6l2 2-2 2M4 6L2 8l2 2', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
 
-    this.icons = { face, hold, eye, turn };
-    container.append(face, hold, eye, turn);
+    // nod — head with vertical up/down arrows (look up / look down).
+    const nod = svgEl('svg', { 'data-ic': 'nod', viewBox: '0 0 24 24', fill: 'none' });
+    const nodG = svgEl('g', { class: 'mv-nod-a' });
+    nodG.appendChild(svgEl('circle', { cx: '12', cy: '10', r: '3.4', stroke: 'currentColor', 'stroke-width': '1.8' }));
+    nodG.appendChild(svgEl('path', { d: 'M7 20c0-2.8 2.2-5 5-5s5 2.2 5 5', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round' }));
+    nod.appendChild(nodG);
+    nod.appendChild(svgEl('path', { d: 'M12 2l2 2-2 2M12 2l-2 2 2 2', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+
+    this.icons = { face, hold, eye, turn, nod };
+    container.append(face, hold, eye, turn, nod);
   }
 
   private buildDone(): HTMLElement {
@@ -433,6 +441,8 @@ const OVERLAY_CSS = `
 @keyframes mv-blink{0%,42%,58%,100%{transform:scaleY(1)}50%{transform:scaleY(.08)}}
 .mv-turn-a{transform-origin:center;animation:mv-turn 2.8s ease-in-out infinite}
 @keyframes mv-turn{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(16deg)}}
+.mv-nod-a{transform-origin:center;animation:mv-nod 2.6s ease-in-out infinite}
+@keyframes mv-nod{0%,100%{transform:translateY(-2px)}50%{transform:translateY(2px)}}
 .mv-done{position:absolute;inset:0;z-index:7;display:grid;place-items:center;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;
   background:radial-gradient(60% 50% at 50% 42%,rgba(16,185,129,.22),rgba(5,9,7,.86) 78%)}
 .mv-wrap{display:flex;flex-direction:column;align-items:center;gap:16px;transform:translateY(8px);transition:transform .6s cubic-bezier(.2,.9,.2,1)}

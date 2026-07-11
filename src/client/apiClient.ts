@@ -2,26 +2,43 @@
  * MizanVerify service API client.
  *
  * Streams captured challenge frames to the verification service. The request
- * body mirrors the service's `FramesPayload` EXACTLY (snake_case wire names):
+ * body mirrors the service's v2 `FramesPayload` EXACTLY (snake_case wire names):
  *
  *   POST {baseUrl}/v1/sessions/{sessionId}/frames
  *   {
  *     "session_token": string,
- *     "ear_series":    number[],
- *     "yaw_series":    number[],
- *     "frames_b64":    string[]   // base64 JPEG frames
+ *     "steps": [
+ *       { "action": "turn_left",
+ *         "ear_series":   number[],
+ *         "yaw_series":   number[],
+ *         "pitch_series": number[] },
+ *       ...
+ *     ],
+ *     "frames_b64": string[]   // base64 JPEG frames across the WHOLE capture
  *   }
  *
- * The service — not this client — decides liveness/match (ISO 30107-3 PAD) and
- * later notifies MizanCore via a signed webhook. The SDK never reports a pass.
+ * The server validates each step's SERIES against its OWN expected action (never
+ * the client's `action` label) so both the actions and their order are bound;
+ * `frames_b64` drive passive PAD + face-match, unchanged. The server — not this
+ * client — decides liveness/match (ISO 30107-3 PAD) and later notifies MizanCore
+ * via a signed webhook. The SDK never reports a pass.
  */
+
+/** One challenge step's recorded series (wire shape). */
+export interface UploadStep {
+  /** The action the client believes it captured (server re-validates the series). */
+  action: string;
+  earSeries: number[];
+  yawSeries: number[];
+  pitchSeries: number[];
+}
 
 export interface UploadFramesInput {
   /** Session token minted by MizanCore's startBiometricSession. */
   sessionToken: string;
-  earSeries: number[];
-  yawSeries: number[];
-  /** Base64-encoded JPEG frames (no data: URI prefix). */
+  /** Per-step series, one entry per challenge action, in challenge order. */
+  steps: UploadStep[];
+  /** Base64-encoded JPEG frames (no data: URI prefix), across the whole capture. */
   framesB64: string[];
 }
 
@@ -56,8 +73,12 @@ export async function uploadFrames(
 
   const payload = {
     session_token: input.sessionToken,
-    ear_series: input.earSeries,
-    yaw_series: input.yawSeries,
+    steps: input.steps.map((s) => ({
+      action: s.action,
+      ear_series: s.earSeries,
+      yaw_series: s.yawSeries,
+      pitch_series: s.pitchSeries,
+    })),
     frames_b64: input.framesB64,
   };
 

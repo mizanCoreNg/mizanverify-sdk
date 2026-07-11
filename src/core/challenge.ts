@@ -1,40 +1,89 @@
 /**
- * Active-liveness challenge state machine.
+ * Active-liveness challenge state machine (protocol v2 — randomized sequence).
  *
- * Given a challenge string (e.g. "blink,turn") and a stream of per-frame
- * signals (EAR + yaw + timestamp), it tracks which challenge steps have been
+ * Given a challenge string (e.g. "turn_left,blink,nod_up") — supplied by the
+ * SERVER at session creation — and a stream of per-frame signals (EAR + signed
+ * yaw + signed pitch + timestamp), it tracks which challenge steps have been
  * satisfied, IN ORDER, and reports progress, completion, and timeout failure.
+ * It also records the per-step ear/yaw/pitch series so the controller can
+ * upload them as the v2 `steps` array.
  *
  * This is the UX heart of the SDK: the UI reads `state()` every frame to drive
- * the prompt ("Blink", "Turn your head"), the progress ring, and the
- * success/failure overlay. The liveness DECISION is NOT made here — the server
- * re-derives it from the uploaded ear/yaw series and frames (ISO 30107-3 PAD).
- * Client-side completion only means "the guided capture finished".
+ * the per-action prompt ("Blink", "Turn your head left", "Look up"), the
+ * progress ring, and the success/failure overlay. The liveness DECISION is NOT
+ * made here — the server re-derives it from the uploaded per-step series and
+ * frames (ISO 30107-3 PAD), validating each step's SERIES against its OWN
+ * expected action (never the client's label). Client-side completion only means
+ * "the guided capture finished".
  *
  * Sequential ordering matters: the machine only evaluates the CURRENT step
- * against the recent signal window, so performing a later gesture early (e.g.
- * turning before the blink prompt) does not satisfy the earlier step.
+ * against that step's own signal series, so performing a later gesture early
+ * does not satisfy an earlier step.
+ *
+ * Sign conventions (shared server↔client — MUST match MizanVerify
+ * `engine/liveness_active.py`):
+ *   yaw   : NEGATIVE = user's LEFT, POSITIVE = RIGHT.
+ *   pitch : POSITIVE = looking UP, NEGATIVE = looking DOWN.
  */
 
 import { detectedBlink, DEFAULT_BLINK_THRESHOLD } from './blink.js';
-import { detectedTurn, DEFAULT_TURN_DEGREES } from './turn.js';
+import {
+  detectedTurn,
+  detectedTurnLeft,
+  detectedTurnRight,
+  DEFAULT_TURN_DEGREES,
+} from './turn.js';
+import { detectedNodUp, detectedNodDown, DEFAULT_NOD_DEGREES } from './nod.js';
 
-export type ChallengeStep = 'blink' | 'turn';
+/**
+ * The randomized-challenge action pool (protocol v2), plus the LEGACY `turn`
+ * token. The server issues one of the 5 directional/pool actions per step; the
+ * legacy `turn` (turn in ANY direction) is retained ONLY so an older/pre-v2
+ * challenge string ("blink,turn") the SDK might still receive parses and drives
+ * the oval exactly as before — it is never emitted by a v2 server.
+ */
+export type ChallengeStep =
+  | 'blink'
+  | 'turn_left'
+  | 'turn_right'
+  | 'nod_up'
+  | 'nod_down'
+  | 'turn';
 
-const VALID_STEPS: readonly ChallengeStep[] = ['blink', 'turn'];
+const VALID_STEPS: readonly ChallengeStep[] = [
+  'blink',
+  'turn_left',
+  'turn_right',
+  'nod_up',
+  'nod_down',
+  'turn', // legacy any-direction turn (backward-compat only)
+];
 
 export interface FrameSignal {
   /** Averaged Eye Aspect Ratio for the frame. */
   ear: number;
-  /** Head yaw in degrees (left/right rotation) for the frame. */
+  /** Signed head yaw in degrees (NEGATIVE = user's LEFT, POSITIVE = RIGHT). */
   yaw: number;
+  /** Signed head pitch in degrees (POSITIVE = UP, NEGATIVE = DOWN). */
+  pitch: number;
   /** Monotonic timestamp in milliseconds (e.g. performance.now()). */
   t: number;
 }
 
+/** The per-step series recorded while the user performed that step. */
+export interface ChallengeStepSeries {
+  action: ChallengeStep;
+  earSeries: number[];
+  yawSeries: number[];
+  pitchSeries: number[];
+}
+
 export interface ChallengeConfig {
   blinkThreshold: number;
+  /** Yaw degrees for a turn_left / turn_right to fire (baseline-relative). */
   turnDegrees: number;
+  /** Pitch degrees for a nod_up / nod_down to fire (baseline-relative). */
+  nodDegrees: number;
   /** Max time allowed to satisfy the CURRENT step before failing. */
   stepTimeoutMs: number;
   /** How many recent samples to retain per step for gesture evaluation. */
@@ -44,6 +93,7 @@ export interface ChallengeConfig {
 export const DEFAULT_CHALLENGE_CONFIG: ChallengeConfig = {
   blinkThreshold: DEFAULT_BLINK_THRESHOLD,
   turnDegrees: DEFAULT_TURN_DEGREES,
+  nodDegrees: DEFAULT_NOD_DEGREES,
   stepTimeoutMs: 10_000,
   windowSize: 60,
 };
@@ -71,7 +121,9 @@ export function parseChallenge(challenge: string): ChallengeStep[] {
     .filter((s) => s.length > 0);
 
   if (steps.length === 0) {
-    throw new Error('Challenge string is empty — expected e.g. "blink,turn"');
+    throw new Error(
+      'Challenge string is empty — expected e.g. "turn_left,blink,nod_up"',
+    );
   }
   for (const s of steps) {
     if (!VALID_STEPS.includes(s as ChallengeStep)) {
@@ -81,6 +133,35 @@ export function parseChallenge(challenge: string): ChallengeStep[] {
     }
   }
   return steps as ChallengeStep[];
+}
+
+/**
+ * Evaluate whether a step's recorded series exhibits its action. Uses the SAME
+ * baseline-relative signed rules + thresholds as the server so the client
+ * advances exactly when the server would accept the step.
+ */
+function detectedStep(
+  step: ChallengeStep,
+  series: { ears: number[]; yaws: number[]; pitches: number[] },
+  config: ChallengeConfig,
+): boolean {
+  switch (step) {
+    case 'blink':
+      return detectedBlink(series.ears, config.blinkThreshold);
+    case 'turn_left':
+      return detectedTurnLeft(series.yaws, config.turnDegrees);
+    case 'turn_right':
+      return detectedTurnRight(series.yaws, config.turnDegrees);
+    case 'nod_up':
+      return detectedNodUp(series.pitches, config.nodDegrees);
+    case 'nod_down':
+      return detectedNodDown(series.pitches, config.nodDegrees);
+    case 'turn':
+      // Legacy any-direction turn (backward-compat with old challenge strings).
+      return detectedTurn(series.yaws, config.turnDegrees);
+    default:
+      return false;
+  }
 }
 
 export class ChallengeMachine {
@@ -94,8 +175,20 @@ export class ChallengeMachine {
   /** Rolling signal window for the CURRENT step (cleared on each advance). */
   private ears: number[] = [];
   private yaws: number[] = [];
+  private pitches: number[] = [];
   /** Timestamp the current step became active (set on its first frame). */
   private stepStartedAt: number | null = null;
+
+  /**
+   * The full (un-windowed) per-step series, appended as each step completes, so
+   * the controller can upload the v2 `steps` array. The CURRENT (in-progress)
+   * step's series is accumulated in `currentEars`/`currentYaws`/`currentPitches`
+   * and flushed here on advance.
+   */
+  private readonly completedSeries: ChallengeStepSeries[] = [];
+  private currentEars: number[] = [];
+  private currentYaws: number[] = [];
+  private currentPitches: number[] = [];
 
   constructor(challenge: string, config: Partial<ChallengeConfig> = {}) {
     this.steps = parseChallenge(challenge);
@@ -113,19 +206,27 @@ export class ChallengeMachine {
       this.stepStartedAt = signal.t;
     }
 
+    // Full per-step accumulation (uploaded verbatim to the server).
+    this.currentEars.push(signal.ear);
+    this.currentYaws.push(signal.yaw);
+    this.currentPitches.push(signal.pitch);
+
+    // Bounded rolling window for gesture evaluation.
     this.ears.push(signal.ear);
     this.yaws.push(signal.yaw);
-    // Bound the window so long sessions don't grow unbounded.
+    this.pitches.push(signal.pitch);
     if (this.ears.length > this.config.windowSize) {
       this.ears.shift();
       this.yaws.shift();
+      this.pitches.shift();
     }
 
     const step = this.steps[this.index] as ChallengeStep;
-    const satisfied =
-      step === 'blink'
-        ? detectedBlink(this.ears, this.config.blinkThreshold)
-        : detectedTurn(this.yaws, this.config.turnDegrees);
+    const satisfied = detectedStep(
+      step,
+      { ears: this.ears, yaws: this.yaws, pitches: this.pitches },
+      this.config,
+    );
 
     if (satisfied) {
       this.advance();
@@ -158,19 +259,50 @@ export class ChallengeMachine {
     };
   }
 
+  /**
+   * The per-step series recorded for every COMPLETED step, in order — the
+   * payload for the v2 `steps` upload. Only complete once the machine reports
+   * `completed`; a partial capture returns only the steps finished so far.
+   */
+  stepSeries(): ChallengeStepSeries[] {
+    return this.completedSeries.map((s) => ({
+      action: s.action,
+      earSeries: [...s.earSeries],
+      yawSeries: [...s.yawSeries],
+      pitchSeries: [...s.pitchSeries],
+    }));
+  }
+
   reset(): void {
     this.index = 0;
     this.failed = false;
     this.failureReason = null;
     this.ears = [];
     this.yaws = [];
+    this.pitches = [];
     this.stepStartedAt = null;
+    this.completedSeries.length = 0;
+    this.currentEars = [];
+    this.currentYaws = [];
+    this.currentPitches = [];
   }
 
   private advance(): void {
+    // Flush the completed step's full series for upload.
+    this.completedSeries.push({
+      action: this.steps[this.index] as ChallengeStep,
+      earSeries: this.currentEars,
+      yawSeries: this.currentYaws,
+      pitchSeries: this.currentPitches,
+    });
+    this.currentEars = [];
+    this.currentYaws = [];
+    this.currentPitches = [];
+
     this.index += 1;
     this.ears = [];
     this.yaws = [];
+    this.pitches = [];
     // Reset the timeout clock for the next step; it starts on its first frame.
     this.stepStartedAt = null;
   }

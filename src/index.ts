@@ -18,13 +18,20 @@ export {
 // Pure core (framework-agnostic, unit tested) — exported for advanced/custom use.
 export { eyeAspectRatio, type Point2D } from './core/eyeAspectRatio.js';
 export { detectedBlink, DEFAULT_BLINK_THRESHOLD } from './core/blink.js';
-export { detectedTurn, DEFAULT_TURN_DEGREES } from './core/turn.js';
+export {
+  detectedTurn,
+  detectedTurnLeft,
+  detectedTurnRight,
+  DEFAULT_TURN_DEGREES,
+} from './core/turn.js';
+export { detectedNodUp, detectedNodDown, DEFAULT_NOD_DEGREES } from './core/nod.js';
 export {
   ChallengeMachine,
   parseChallenge,
   DEFAULT_CHALLENGE_CONFIG,
   type ChallengeStep,
   type ChallengeState,
+  type ChallengeStepSeries,
   type ChallengeConfig,
   type FrameSignal,
   type ChallengeFailureReason,
@@ -43,6 +50,7 @@ export {
 export {
   uploadFrames,
   UploadFramesError,
+  type UploadStep,
   type UploadFramesInput,
   type UploadFramesOptions,
   type UploadFramesResponse,
