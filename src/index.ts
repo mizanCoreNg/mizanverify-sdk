@@ -11,8 +11,10 @@
 // Primary entry point.
 export {
   createLivenessCapture,
+  resolveAssetPaths,
   type LivenessCaptureConfig,
   type LivenessCaptureController,
+  type ResolvedAssetPaths,
 } from './controller.js';
 
 // Pure core (framework-agnostic, unit tested) — exported for advanced/custom use.
