@@ -11,7 +11,7 @@ import type { QualityHint } from '../core/quality.js';
 import type { ChallengeStep } from '../core/challenge.js';
 
 /** Icon glyphs the instruction chip can show (see overlay chip SVG set). */
-export type ChipIcon = 'face' | 'hold' | 'eye' | 'turn';
+export type ChipIcon = 'face' | 'hold' | 'eye' | 'turn' | 'nod';
 
 /** Title + subtitle + icon for one instruction chip state. */
 export interface ChipCopy {
@@ -35,7 +35,11 @@ export const QUALITY_MESSAGES: Record<QualityHint, string> = {
 
 export const CHALLENGE_PROMPTS: Record<ChallengeStep, string> = {
   blink: 'Blink slowly',
-  turn: 'Slowly turn your head',
+  turn_left: 'Turn your head left',
+  turn_right: 'Turn your head right',
+  nod_up: 'Look up',
+  nod_down: 'Look down',
+  turn: 'Slowly turn your head', // legacy any-direction
 };
 
 /**
@@ -88,7 +92,28 @@ export const CHALLENGE_CHIP: Record<ChallengeStep, ChipCopy> = {
     subtitle: 'A gentle, natural blink',
     icon: 'eye',
   },
+  turn_left: {
+    title: 'Turn your head left',
+    subtitle: 'Slowly, to your left',
+    icon: 'turn',
+  },
+  turn_right: {
+    title: 'Turn your head right',
+    subtitle: 'Slowly, to your right',
+    icon: 'turn',
+  },
+  nod_up: {
+    title: 'Look up',
+    subtitle: 'Gently lift your chin',
+    icon: 'nod',
+  },
+  nod_down: {
+    title: 'Look down',
+    subtitle: 'Gently lower your chin',
+    icon: 'nod',
+  },
   turn: {
+    // Legacy any-direction turn (backward-compat with old challenge strings).
     title: 'Turn your head',
     subtitle: 'Slowly, side to side',
     icon: 'turn',

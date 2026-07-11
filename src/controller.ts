@@ -2,9 +2,10 @@
  * LivenessCapture controller — the public orchestrator.
  *
  * Wires together: Camera (getUserMedia) → FaceMeshExtractor (per-frame EAR/yaw/
- * box) → ChallengeMachine (sequential gesture progress) + quality gate →
- * Overlay (guidance UX) → FrameEncoder + apiClient (stream frames to the
- * service). On challenge completion it uploads the collected ear/yaw series and
+ * pitch/box) → ChallengeMachine (sequential gesture progress + per-step series)
+ * + quality gate → Overlay (guidance UX) → FrameEncoder + apiClient (stream
+ * frames to the service). On challenge completion it uploads the collected
+ * per-step ear/yaw/pitch series (the v2 `steps` array) and the whole-capture
  * frames, then invokes `onComplete`. The server decides liveness — this
  * controller only reports that the guided capture finished and was uploaded.
  *
@@ -34,7 +35,7 @@ export interface LivenessCaptureConfig {
   baseUrl: string;
   sessionId: string;
   sessionToken: string;
-  /** Challenge string, e.g. "blink,turn". */
+  /** Server-issued challenge string, e.g. "turn_left,blink,nod_up". */
   challenge: string;
 
   /** URL/path to the FaceLandmarker .task model asset. */
@@ -74,8 +75,9 @@ export function createLivenessCapture(
   const overlay = new Overlay();
   const machine = new ChallengeMachine(config.challenge, config.challengeConfig ?? {});
 
-  const earSeries: number[] = [];
-  const yawSeries: number[] = [];
+  // Frames span the WHOLE capture (all steps) — the server uses them for
+  // passive PAD + face-match. The per-step ear/yaw/pitch series are owned by
+  // the machine and read back via machine.stepSeries() at upload time.
   const framesB64: string[] = [];
 
   let raf = 0;
@@ -134,11 +136,19 @@ export function createLivenessCapture(
     );
 
     let challenge = machine.state();
-    if (quality.ok && signals.ear !== null && signals.yaw !== null) {
-      earSeries.push(signals.ear);
-      yawSeries.push(signals.yaw);
+    if (
+      quality.ok &&
+      signals.ear !== null &&
+      signals.yaw !== null &&
+      signals.pitch !== null
+    ) {
       framesB64.push(encoder.encode(camera.video));
-      challenge = machine.feed({ ear: signals.ear, yaw: signals.yaw, t: now });
+      challenge = machine.feed({
+        ear: signals.ear,
+        yaw: signals.yaw,
+        pitch: signals.pitch,
+        t: now,
+      });
     }
 
     overlay.render({ quality, challenge });
@@ -159,8 +169,12 @@ export function createLivenessCapture(
     try {
       const response = await uploadFrames(config.baseUrl, config.sessionId, {
         sessionToken: config.sessionToken,
-        earSeries,
-        yawSeries,
+        steps: machine.stepSeries().map((s) => ({
+          action: s.action,
+          earSeries: s.earSeries,
+          yawSeries: s.yawSeries,
+          pitchSeries: s.pitchSeries,
+        })),
         framesB64,
       });
       config.onComplete?.(response);
