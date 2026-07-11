@@ -24,7 +24,10 @@ import {
 } from './core/challenge.js';
 import {
   assessFrameQuality,
+  hasStableQuality,
+  laplacianVarianceSharpness,
   DEFAULT_QUALITY_CONFIG,
+  DEFAULT_MIN_STABLE_FRAMES,
   type QualityConfig,
 } from './core/quality.js';
 import { uploadFrames } from './client/apiClient.js';
@@ -51,10 +54,23 @@ export interface LivenessCaptureConfig {
   onProgress?: (state: ChallengeState) => void;
 
   brightnessSampler?: (video: HTMLVideoElement) => number;
+  /**
+   * Focus-measure sampler — returns the variance-of-Laplacian sharpness over
+   * 0..1 luminance for the current video frame (see
+   * `laplacianVarianceSharpness`). Injectable for testability; defaults to a
+   * cheap offscreen-canvas sampler. Return `undefined` to skip the blur gate.
+   */
+  sharpnessSampler?: (video: HTMLVideoElement) => number | undefined;
   challengeConfig?: Partial<ChallengeConfig>;
   qualityConfig?: Partial<QualityConfig>;
   /** Capture at most one frame per this many ms. Default 200 (5fps). */
   frameIntervalMs?: number;
+  /**
+   * Consecutive quality-ok frames required before the completed challenge is
+   * allowed to upload. Guards against a single fleeting good frame completing
+   * the capture. Default {@link DEFAULT_MIN_STABLE_FRAMES}.
+   */
+  minStableFrames?: number;
 }
 
 export interface LivenessCaptureController {
@@ -79,6 +95,16 @@ export function createLivenessCapture(
   // passive PAD + face-match. The per-step ear/yaw/pitch series are owned by
   // the machine and read back via machine.stepSeries() at upload time.
   const framesB64: string[] = [];
+
+  const qualityConfig: QualityConfig = {
+    ...DEFAULT_QUALITY_CONFIG,
+    ...(config.qualityConfig ?? {}),
+  };
+  const minStableFrames = config.minStableFrames ?? DEFAULT_MIN_STABLE_FRAMES;
+  // Rolling window of recent per-frame quality.ok booleans (bounded length).
+  const qualityHistory: boolean[] = [];
+  const sampleSharpness =
+    config.sharpnessSampler ?? defaultSharpnessSampler();
 
   let raf = 0;
   let mounted: HTMLElement | null = null;
@@ -123,17 +149,24 @@ export function createLivenessCapture(
     const brightness = config.brightnessSampler
       ? config.brightnessSampler(camera.video)
       : 0.5;
+    const sharpness = sampleSharpness(camera.video);
 
     const quality = assessFrameQuality(
       {
         faceCount: signals.faceCount,
         faceBox: signals.faceBox,
         brightness,
+        sharpness,
         frameWidth: 1,
         frameHeight: 1,
       },
-      { ...DEFAULT_QUALITY_CONFIG, ...(config.qualityConfig ?? {}) },
+      qualityConfig,
     );
+
+    // Track a bounded rolling window of recent quality so a single fleeting
+    // good frame amid bad ones cannot complete the capture.
+    qualityHistory.push(quality.ok);
+    if (qualityHistory.length > minStableFrames) qualityHistory.shift();
 
     let challenge = machine.state();
     if (
@@ -159,7 +192,9 @@ export function createLivenessCapture(
       config.onError?.(new Error(`liveness challenge failed: ${challenge.failureReason}`));
       return;
     }
-    if (challenge.completed) {
+    // Complete only when the challenge is done AND recent frames were
+    // consistently good quality — otherwise keep running and keep prompting.
+    if (challenge.completed && hasStableQuality(qualityHistory, minStableFrames)) {
       running = false;
       void finish();
     }
@@ -214,4 +249,54 @@ export function createLivenessCapture(
 
 function now_(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/**
+ * Default focus-measure sampler: draws the video onto a small offscreen canvas
+ * (longer side ~160px — cheap, runs per frame), converts to 0..1 grayscale
+ * luminance, and returns the variance-of-Laplacian sharpness. Mirrors how
+ * `brightnessSampler` samples the frame; injectable/overridable for tests.
+ *
+ * Returns `undefined` when the environment lacks canvas or the video has no
+ * dimensions yet, which skips the blur gate rather than fail-closed.
+ */
+function defaultSharpnessSampler(): (video: HTMLVideoElement) => number | undefined {
+  let canvas: HTMLCanvasElement | null = null;
+  const maxSide = 160;
+
+  return (video: HTMLVideoElement): number | undefined => {
+    if (typeof document === 'undefined') return undefined;
+    const vw = video.videoWidth || video.width;
+    const vh = video.videoHeight || video.height;
+    if (!vw || !vh) return undefined;
+
+    const scale = Math.min(1, maxSide / Math.max(vw, vh));
+    const w = Math.max(3, Math.round(vw * scale));
+    const h = Math.max(3, Math.round(vh * scale));
+
+    if (!canvas) canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return undefined;
+
+    ctx.drawImage(video, 0, 0, w, h);
+    let data: Uint8ClampedArray;
+    try {
+      data = ctx.getImageData(0, 0, w, h).data;
+    } catch {
+      // Tainted canvas or unsupported — skip the gate rather than fail-closed.
+      return undefined;
+    }
+
+    // Rec. 601 luma, normalised to 0..1.
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+      const r = data[p] ?? 0;
+      const g = data[p + 1] ?? 0;
+      const b = data[p + 2] ?? 0;
+      gray[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    }
+    return laplacianVarianceSharpness(gray, w, h);
+  };
 }
