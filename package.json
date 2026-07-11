@@ -1,6 +1,6 @@
 {
   "name": "@mizancore/mizanverify-capture",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Browser active-liveness face-capture SDK for the MizanVerify biometric verification service. Guides the user through a server-issued randomized challenge sequence (blink, turn left/right, nod up/down) and streams the per-step signals + frames to the server, which owns the liveness/match decision (ISO 30107-3 PAD).",
   "license": "UNLICENSED",
   "private": true,
