@@ -6,8 +6,8 @@
  * dashed scan ring + a progress arc that traces the ellipse (via
  * `getTotalLength()` for correct geometry), a top bar (secure shield + a 2-dot
  * step indicator), a glassmorphic instruction chip (animated challenge icon +
- * title + subtitle), and a success overlay (drawn checkmark ring + tick,
- * "You're verified", emerald bloom).
+ * title + subtitle), and a capture-complete overlay (drawn checkmark ring +
+ * tick, "Capture complete" — the SERVER decides the pass, not the client).
  *
  * The SDK renders into a host-provided element, so the phone-frame chrome and
  * demo control buttons are dropped — only the screen interior is built here.
@@ -346,10 +346,14 @@ export class Overlay {
     svg.appendChild(svgEl('path', { class: 'mv-tick', d: 'M30 49l12 12 24-27' }));
     check.appendChild(svg);
 
+    // The "done" state means the CAPTURE finished + frames uploaded — NOT that
+    // liveness/match passed. The server decides (via signed webhook), so this
+    // must NOT claim "You're verified"; that misleads the user and is the classic
+    // trust-the-client bug. Say the honest thing: capture done, now verifying.
     const ttl = el('div', 'mv-ttl');
-    ttl.textContent = "You're verified";
+    ttl.textContent = 'Capture complete';
     const sub = el('div', 'mv-sub');
-    sub.textContent = 'Identity confirmed securely';
+    sub.textContent = 'Verifying your identity…';
 
     wrap.append(check, ttl, sub);
     done.appendChild(wrap);
