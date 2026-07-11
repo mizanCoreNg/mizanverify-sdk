@@ -41,10 +41,20 @@ export interface LivenessCaptureConfig {
   /** Server-issued challenge string, e.g. "turn_left,blink,nod_up". */
   challenge: string;
 
-  /** URL/path to the FaceLandmarker .task model asset. */
-  modelAssetPath: string;
-  /** Base path/URL hosting the tasks-vision WASM bundle. */
-  wasmBasePath: string;
+  /**
+   * URL/path to the FaceLandmarker `.task` model asset. OPTIONAL — when
+   * omitted it defaults to `{baseUrl}/assets/mediapipe/face_landmarker.task`,
+   * which the MizanVerify service serves turnkey. Provide it only to self-host
+   * / air-gap / point at a custom CDN.
+   */
+  modelAssetPath?: string;
+  /**
+   * Base path/URL hosting the tasks-vision WASM bundle. OPTIONAL — when omitted
+   * it defaults to `{baseUrl}/assets/mediapipe/wasm`, which the MizanVerify
+   * service serves turnkey. Provide it only to self-host / air-gap / point at a
+   * custom CDN.
+   */
+  wasmBasePath?: string;
 
   /** Fired after frames upload successfully. Receives the service response. */
   onComplete?: (response: Record<string, unknown>) => void;
@@ -79,13 +89,48 @@ export interface LivenessCaptureController {
   stop(): void;
 }
 
+/** Resolved (non-optional) MediaPipe asset locations. */
+export interface ResolvedAssetPaths {
+  wasmBasePath: string;
+  modelAssetPath: string;
+}
+
+/**
+ * Resolve the MediaPipe asset paths for a capture config. Pure — no DOM.
+ *
+ * When `wasmBasePath` / `modelAssetPath` are omitted they default to the
+ * MizanVerify service, which serves them turnkey relative to `baseUrl`:
+ *   - WASM bundle : `{baseUrl}/assets/mediapipe/wasm`
+ *   - Model asset : `{baseUrl}/assets/mediapipe/face_landmarker.task`
+ * Explicit values are honored verbatim (self-host / air-gap / custom CDN). A
+ * trailing slash on `baseUrl` is trimmed so the defaults never double-slash.
+ */
+export function resolveAssetPaths(
+  config: Pick<LivenessCaptureConfig, 'baseUrl' | 'wasmBasePath' | 'modelAssetPath'>,
+): ResolvedAssetPaths {
+  const base = trimTrailingSlash(config.baseUrl);
+  return {
+    wasmBasePath: config.wasmBasePath ?? `${base}/assets/mediapipe/wasm`,
+    modelAssetPath:
+      config.modelAssetPath ?? `${base}/assets/mediapipe/face_landmarker.task`,
+  };
+}
+
+/** Strip a single trailing slash so `{base}/x` never becomes `{base}//x`. */
+function trimTrailingSlash(url: string): string {
+  return url.endsWith('/') ? url.slice(0, -1) : url;
+}
+
 export function createLivenessCapture(
   config: LivenessCaptureConfig,
 ): LivenessCaptureController {
   const camera = new Camera();
+  // Default the MediaPipe asset locations to the MizanVerify service (turnkey)
+  // when the consumer didn't override them for self-hosting.
+  const { wasmBasePath, modelAssetPath } = resolveAssetPaths(config);
   const extractor = new FaceMeshExtractor({
-    modelAssetPath: config.modelAssetPath,
-    wasmBasePath: config.wasmBasePath,
+    modelAssetPath,
+    wasmBasePath,
   });
   const encoder = new FrameEncoder();
   const overlay = new Overlay();

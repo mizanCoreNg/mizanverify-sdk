@@ -27,8 +27,8 @@ function LivenessStep({ session }) {
         sessionId={session.session_id}
         sessionToken={session.session_token}
         challenge={session.challenge}                 // e.g. "turn_left,blink,nod_up" — server-issued
-        wasmBasePath="/mediapipe/wasm"                 // you host these — see below
-        modelAssetPath="/mediapipe/face_landmarker.task"
+        // MediaPipe assets are served by MizanVerify by default (relative to
+        // baseUrl) — nothing to host. See "Self-hosting the model (optional)".
         onProgress={(s) => console.log(s.currentStep, s.progress)}
         onComplete={() => console.log('submitted — verifying server-side')}
         onError={(e) => console.error(e.message)}
@@ -39,6 +39,8 @@ function LivenessStep({ session }) {
 ```
 
 That's it — the SDK handles the camera, the on-screen oval + guidance, frame capture, and the upload. **Pass the `challenge` string through verbatim from your backend** — the server issues a fresh randomized sequence per session, and the SDK drives the on-screen prompts from it.
+
+The MediaPipe WASM bundle and FaceLandmarker model are **served by MizanVerify by default**, relative to `baseUrl` — so a turnkey integration passes only the four session values. To self-host the assets instead, see [Self-hosting the model (optional)](#self-hosting-the-model-optional).
 
 ---
 
@@ -101,9 +103,9 @@ const controller = createLivenessCapture({
   sessionToken: 'tok_…',
   challenge: 'turn_left,blink,nod_up', // server-issued randomized sequence
 
-  // MediaPipe assets you host yourself (see "Hosting the model" below):
-  wasmBasePath: '/mediapipe/wasm',
-  modelAssetPath: '/mediapipe/face_landmarker.task',
+  // MediaPipe assets default to the MizanVerify service (turnkey), resolved as
+  // `{baseUrl}/assets/mediapipe/wasm` + `{baseUrl}/assets/mediapipe/face_landmarker.task`.
+  // Pass `wasmBasePath` / `modelAssetPath` only to self-host — see below.
 
   onProgress: (s) => console.log(s.currentStep, s.progress),
   onComplete: (res) => console.log('frames accepted', res), // NOT a pass
@@ -127,8 +129,8 @@ await controller.start();
 | `sessionId` | `string` | The MizanVerify session id. |
 | `sessionToken` | `string` | Short-lived, single-session token. Mint per capture. |
 | `challenge` | `string` | Comma-joined randomized challenge the server issued (e.g. `"turn_left,blink,nod_up"`). Also tolerates the legacy `"blink,turn"`. |
-| `wasmBasePath` | `string` | URL directory of the MediaPipe `tasks-vision` WASM bundle. |
-| `modelAssetPath` | `string` | URL of the FaceLandmarker `.task` model. |
+| `wasmBasePath?` | `string` | URL directory of the MediaPipe `tasks-vision` WASM bundle. **Optional** — defaults to `{baseUrl}/assets/mediapipe/wasm` (MizanVerify-served). Set only to self-host. |
+| `modelAssetPath?` | `string` | URL of the FaceLandmarker `.task` model. **Optional** — defaults to `{baseUrl}/assets/mediapipe/face_landmarker.task` (MizanVerify-served). Set only to self-host. |
 | `onProgress?` | `(state) => void` | Fires each frame with the live challenge state (`currentStep`, `progress`, `satisfied`, `completed`). |
 | `onComplete?` | `(res) => void` | Fires when frames are **accepted for processing** — not a pass. |
 | `onError?` | `(err: Error) => void` | Fatal errors: camera denied, upload failed, challenge timeout. |
@@ -147,14 +149,18 @@ The framework-agnostic, unit-tested primitives are exported for custom pipelines
 
 ---
 
-## Hosting the model (required)
+## Self-hosting the model (optional)
 
-The SDK never fetches from Google's CDN at runtime — **you host the assets on your own origin** and pass their URLs. Two files:
+By default the SDK loads the MediaPipe assets from the **MizanVerify service**, resolved relative to `baseUrl` — you host nothing:
 
-| Asset | Serve at (example) | Size |
+| Asset | Default URL (MizanVerify-served) | Size |
 | --- | --- | --- |
-| MediaPipe `tasks-vision` WASM bundle | `/mediapipe/wasm/` | ~11 MB |
-| FaceLandmarker model | `/mediapipe/face_landmarker.task` | ~3.6 MB |
+| MediaPipe `tasks-vision` WASM bundle | `{baseUrl}/assets/mediapipe/wasm` | ~11 MB |
+| FaceLandmarker model | `{baseUrl}/assets/mediapipe/face_landmarker.task` | ~3.6 MB |
+
+MizanVerify serves both with `Content-Type: application/wasm`, permissive CORS, and a long cache. **If you leave `wasmBasePath` / `modelAssetPath` unset, there is nothing to configure.**
+
+To self-host instead (air-gapped deployments, a custom CDN, or a pinned model version), **host the two assets on your own origin and pass their URLs** — an explicit `wasmBasePath` / `modelAssetPath` overrides the default verbatim:
 
 **Serve the `.wasm` as `Content-Type: application/wasm`** (required for Firefox's `WebAssembly.instantiateStreaming`) and with a **long cache** (e.g. `Cache-Control: public, max-age=2592000`) — never `no-store`, or the ~15 MB re-downloads on every attempt and a flaky network surfaces as a bare "NetworkError". Do **not** gzip the `.wasm`.
 
@@ -164,6 +170,14 @@ Copy the assets at build time, e.g.:
 cp -r node_modules/@mediapipe/tasks-vision/wasm  public/mediapipe/wasm
 curl -L -o public/mediapipe/face_landmarker.task \
   https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+```
+
+```ts
+createLivenessCapture({
+  // …session values…
+  wasmBasePath: '/mediapipe/wasm',                    // your origin — overrides the default
+  modelAssetPath: '/mediapipe/face_landmarker.task',
+});
 ```
 
 ---
