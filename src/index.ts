@@ -38,7 +38,10 @@ export {
 } from './core/challenge.js';
 export {
   assessFrameQuality,
+  laplacianVarianceSharpness,
+  hasStableQuality,
   DEFAULT_QUALITY_CONFIG,
+  DEFAULT_MIN_STABLE_FRAMES,
   type QualityHint,
   type QualityResult,
   type QualityConfig,

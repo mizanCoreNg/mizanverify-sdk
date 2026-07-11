@@ -31,6 +31,7 @@ export const QUALITY_MESSAGES: Record<QualityHint, string> = {
   off_center: 'Center your face',
   too_dark: 'Find better lighting — too dark',
   too_bright: 'Too bright — reduce the light',
+  too_blurry: 'Hold still — keep your face sharp',
 };
 
 export const CHALLENGE_PROMPTS: Record<ChallengeStep, string> = {
@@ -81,6 +82,11 @@ export const QUALITY_CHIP: Record<QualityHint, ChipCopy> = {
   too_bright: {
     title: 'Reduce the light',
     subtitle: 'It is a little too bright',
+    icon: 'hold',
+  },
+  too_blurry: {
+    title: 'Hold still',
+    subtitle: 'Keep steady so your face is sharp',
     icon: 'hold',
   },
 };

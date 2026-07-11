@@ -85,6 +85,8 @@ A challenge is e.g. `"turn_left,blink,nod_up"`. The SDK guides each step **in or
 
 `onComplete` fires at step 3 (frames accepted for processing) — **not** at step 4 (the decision).
 
+**Capture-quality gate.** Before a frame is captured/uploaded the SDK checks single-face presence, oval fill (`minFaceRatio` 0.40), centering, brightness, and **sharpness** — a blurry/out-of-focus frame yields a `too_blurry` hint ("Hold still") via a variance-of-Laplacian focus measure. The challenge only completes once the last N frames were consistently good (a **stable-capture window**, default 4), so a single fleeting good frame can't finish the capture. Both the sharpness sampler and the stable-frame count are configurable/injectable.
+
 ---
 
 ## Vanilla (no React)
@@ -220,7 +222,7 @@ npm run build     # tsup → dist/ (ESM + .d.ts)
 | `src/core/turn.ts` | signed head-turn detection (`detectedTurnLeft` / `detectedTurnRight` + legacy `detectedTurn`) |
 | `src/core/nod.ts` | signed head-nod detection (`detectedNodUp` / `detectedNodDown`) |
 | `src/core/challenge.ts` | randomized sequential challenge state machine (+ per-step series + timeout) |
-| `src/core/quality.ts` | frame quality gate (single face / size / center / brightness) |
+| `src/core/quality.ts` | frame quality gate (single face / size / center / brightness / sharpness) + stable-capture window |
 | `src/client/apiClient.ts` | `uploadFrames` → service v2 per-step `FramesPayload` |
 | `src/capture/*` | camera, MediaPipe FaceMesh (EAR + signed yaw/pitch), JPEG encoder |
 | `src/ui/overlay.ts` | oval + per-action hints + progress ring |
