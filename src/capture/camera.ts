@@ -25,7 +25,7 @@ export class Camera {
     this.video.setAttribute('playsinline', 'true');
   }
 
-  async start(options: CameraOptions = {}): Promise<HTMLVideoElement> {
+  async start(options: CameraOptions = {}, signal?: AbortSignal): Promise<HTMLVideoElement> {
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
@@ -33,7 +33,7 @@ export class Camera {
       throw new Error('getUserMedia is not available in this environment');
     }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
         width: { ideal: options.width ?? 640 },
@@ -42,7 +42,13 @@ export class Camera {
       },
     });
 
-    this.video.srcObject = this.stream;
+    // A permission prompt may resolve after the component has unmounted.
+    if (signal?.aborted) {
+      stream.getTracks().forEach((track) => track.stop());
+      return this.video;
+    }
+    this.stream = stream;
+    this.video.srcObject = stream;
     await this.video.play();
     return this.video;
   }

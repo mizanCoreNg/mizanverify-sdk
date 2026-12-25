@@ -153,6 +153,9 @@ export function createLivenessCapture(
 
   let raf = 0;
   let mounted: HTMLElement | null = null;
+  const cancellation = new AbortController();
+  const { signal } = cancellation;
+  let started = false;
   let running = false;
   let lastCaptureAt = 0;
   const frameIntervalMs = config.frameIntervalMs ?? 200;
@@ -165,8 +168,12 @@ export function createLivenessCapture(
   async function start(): Promise<void> {
     if (!mounted) throw new Error('mount(element) must be called before start()');
     try {
-      await camera.start();
+      if (signal.aborted || started) return;
+      started = true;
+      await camera.start({}, signal);
+      if (signal.aborted) return cleanup();
       await extractor.init();
+      if (signal.aborted) return cleanup();
       running = true;
       loop();
     } catch (err) {
@@ -175,7 +182,7 @@ export function createLivenessCapture(
   }
 
   function loop(): void {
-    if (!running) return;
+    if (!running || signal.aborted) return;
     const now = now_();
     try {
       if (now - lastCaptureAt >= frameIntervalMs) {
@@ -186,15 +193,17 @@ export function createLivenessCapture(
       fail(err);
       return;
     }
-    raf = requestAnimationFrame(loop);
+    if (running && !signal.aborted) raf = requestAnimationFrame(loop);
   }
 
   function tick(now: number): void {
+    if (signal.aborted) return;
     const signals = extractor.extract(camera.video, now);
     const brightness = config.brightnessSampler
       ? config.brightnessSampler(camera.video)
       : 0.5;
     const sharpness = sampleSharpness(camera.video);
+    if (signal.aborted) return;
 
     const quality = assessFrameQuality(
       {
@@ -231,9 +240,11 @@ export function createLivenessCapture(
 
     overlay.render({ quality, challenge });
     config.onProgress?.(challenge);
+    if (signal.aborted) return;
 
     if (challenge.failed) {
       running = false;
+      cleanup();
       config.onError?.(new Error(`liveness challenge failed: ${challenge.failureReason}`));
       return;
     }
@@ -247,6 +258,7 @@ export function createLivenessCapture(
 
   async function finish(): Promise<void> {
     try {
+      if (signal.aborted) return;
       const response = await uploadFrames(config.baseUrl, config.sessionId, {
         sessionToken: config.sessionToken,
         steps: machine.stepSeries().map((s) => ({
@@ -256,8 +268,8 @@ export function createLivenessCapture(
           pitchSeries: s.pitchSeries,
         })),
         framesB64,
-      });
-      config.onComplete?.(response);
+      }, { signal });
+      if (!signal.aborted) config.onComplete?.(response);
     } catch (err) {
       fail(err);
     } finally {
@@ -267,6 +279,7 @@ export function createLivenessCapture(
 
   function fail(err: unknown): void {
     running = false;
+    if (signal.aborted) return cleanup();
     const error = err instanceof Error ? err : new Error(String(err));
     overlay.render({
       quality: { ok: false, hint: null },
@@ -278,6 +291,7 @@ export function createLivenessCapture(
   }
 
   function stop(): void {
+    cancellation.abort();
     running = false;
     cleanup();
   }
@@ -285,6 +299,7 @@ export function createLivenessCapture(
   function cleanup(): void {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    framesB64.length = 0;
     camera.stop();
     extractor.close();
   }
