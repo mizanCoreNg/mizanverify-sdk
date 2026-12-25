@@ -137,7 +137,7 @@ await controller.start();
 | `challengeConfig?` | `Partial<ChallengeConfig>` | Override blink threshold + turn/nod degrees + per-step timeout. |
 | `frameIntervalMs?` | `number` | Frame-capture cadence. |
 
-Returned **controller**: `mount(el)`, `start(): Promise<void>`, `stop()`.
+Returned **controller**: `mount(el)`, `start(): Promise<void>`, `stop()`. Use a fresh controller per capture. Calling `stop()` cancels pending startup and aborts an in-flight request. A request already received by the server cannot be recalled.
 
 ### `<LivenessCapture />` (React)
 
